@@ -63,6 +63,7 @@
 !pi/benchmarks/memory/*.py
 !pi/skills
 !pi/themes
+!pi/themes/*
 !pi/extensions/lib
 !pi/extensions/tests
 !pi/extensions/memory
