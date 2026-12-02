@@ -105,6 +105,7 @@
       cameractrls-gtk4
       zenity
       eglantine-appimage
+      openscad
     ];
 
     sessionVariables.TERMINAL = config.setup.terminal;

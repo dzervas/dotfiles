@@ -3,7 +3,7 @@
   pi-coding-agent-package = pkgs.pi-coding-agent-latest;
   piPackages = [
     "npm:pi-subagents@0.90.0"
-    "npm:pi-cliproxyapi-provider@0.16.25"
+    "npm:pi-cliproxyapi-provider@0.16.35"
     {
       source = "git:github.com/mattpocock/skills@v1.3.2";
       extensions = [];
@@ -335,7 +335,8 @@ in {
               ];
             };
             worker = {
-              model = "cpa/claude-opus-5-5";
+              # model = "cpa/claude-opus-5-5";
+              model = "cpa/gpt-6.2-sol";
               thinking = "medium";
             };
             reviewer = {
@@ -343,7 +344,8 @@ in {
               thinking = "high";
             };
             oracle = {
-              model = "cpa/claude-opus-5-5";
+              model = "cpa/gpt-6.2-sol";
+              # model = "cpa/claude-opus-5-5";
               thinking = "high";
               tools = piSubagentReadTools;
             };
@@ -362,7 +364,8 @@ in {
               systemPrompt = piExtensionPrompt "subagents" "researcher" + "\n";
             };
             evidence-auditor = {
-              model = "cpa/claude-opus-5-5";
+              # model = "cpa/claude-opus-5-5";
+              model = "cpa/gpt-6.2-sol";
               thinking = "high";
               tools = [
                 "read"
@@ -396,10 +399,10 @@ in {
       defaultProvider = "cpa";
       defaultThinkingLevel = "medium";
       enabledModels = [
-        "claude-opus-5-5"
+        # "claude-opus-5-5"
         "cpa/gpt-6.2-sol"
         "cpa/gpt-6.2-astra"
-        "claude-fable-5-2"
+        # "claude-fable-5-2"
       ];
     };
   };

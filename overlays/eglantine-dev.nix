@@ -18,6 +18,6 @@
   eglantineSrc = builtins.fetchGit {
     url = "file:///home/dzervas/Lab/lichii";
     ref = "main";
-    rev = "6f99a3ed6231a0ea94d5587f6523fb53a70d6f75";
+    rev = "62dcb82fa5753599f3809ffb96f8ca061fa77f99";
   };
 }

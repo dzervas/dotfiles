@@ -4,11 +4,13 @@
   lib,
   eden,
   fetchFromGitHub,
+  fetchzip,
   applyPatches,
   fmt,
   httplib,
   sdl3,
   gamemode,
+  qt6,
   callPackage,
 
   # Overridden by eglantine-dev (overlays/default.nix) to build a fork with the same recipe and sandbox.
@@ -17,10 +19,10 @@
     # tag = "build-341";
     # owner = "Djihads80";
     # repo = "Eglantine";
-    tag = "build-410";
+    tag = "build-457";
     owner = "zortos293";
     repo = "Lichii";
-    hash = "sha256-Ap4vDVq3MzRUoH/oayFJFRrqQZFvkz92bjebIihAF2U=";
+    hash = "sha256-g38sD4iqXDbW8xKevLyWxox1yoSdci1qlGK2AH1dK8U=";
   },
   version ? eglantineSrc.tag,
   mainProgram ? "lichii",
@@ -54,6 +56,14 @@
     hash = "sha256-h6kohM+NxvQ89R9NEXZcYBG2wPOuB4mcyPfofKrx9wQ=";
   };
 
+  # The time zone data CI downloads (cpmfile.json tzdb). nixpkgs' eden passes its own tzdb_to_nx
+  # 230326, regenerated from other tz data, on which system_data_view's legacy time zone test reads
+  # no zones.
+  tzdb = fetchzip {
+    url = "https://git.eden-emu.dev/eden-emu/tzdb_to_nx/releases/download/230326/230326.tar.gz";
+    hash = "sha256-d9pC/IcarSjvab+c2kMadCBc+1KkAoe2WG1K9+YtSvo=";
+  };
+
   # Upstream hardcodes zstd_FORCE_BUNDLED (byte-identical NUP archives), so the system zstd is never used
   zstd = fetchFromGitHub {
     owner = "facebook";
@@ -83,8 +93,18 @@
         sdl3
       ];
 
-      # The NX2 dynarmic decoder changes are not covered by upstream's test expectations
-      doCheck = false;
+      # Like Ubuntu's GCC (CI), nixpkgs' GCC already builds PIE. The pic hardening's extra -fPIC
+      # changes inlining enough for GCC 16 to report a false -Wmaybe-uninitialized in
+      # cheat_engine.cpp's make_unique, which -Werror makes fatal.
+      hardeningDisable = (oldAttrs.hardeningDisable or []) ++ [ "pic" ];
+
+      # As CI's Linux job (.github/workflows/build-check.yml): build and run every test.
+      doCheck = true;
+      # iidb_artwork reads and writes WebP through Qt's image format plugins.
+      preCheck = (oldAttrs.preCheck or "") + ''
+        export HOME=$TMPDIR QT_QPA_PLATFORM=offscreen
+        export QT_PLUGIN_PATH=${qt6.qtimageformats}/${qt6.qtbase.qtPluginPrefix}''${QT_PLUGIN_PATH:+:$QT_PLUGIN_PATH}
+      '';
 
       # CPMUtil skips cpmfile patches for <name>_CUSTOM_DIR, so apply upstream's reshade patch here
       reshade = applyPatches {
@@ -98,11 +118,19 @@
         patches = [ "${src}/.patch/reshade/0001-from-chars-fallback.patch" ];
       };
 
-      cmakeFlags = oldAttrs.cmakeFlags ++ [
-        (lib.cmakeBool "ENABLE_WERROR" false)
+      # Set below as LICHII_*: tzdb (above) replaces nixpkgs' time zone data, and the tests build.
+      cmakeFlags = builtins.filter (
+        f: !lib.hasPrefix "-DYUZU_TZDB_PATH" f && !lib.hasPrefix "-DYUZU_TESTS" f
+      ) oldAttrs.cmakeFlags ++ [
+        # CI's Linux job builds with these; warnings fail the build there too.
+        (lib.cmakeBool "ENABLE_WERROR" true)
         (lib.cmakeBool "ENABLE_LTO" false)
-        (lib.cmakeBool "LICHII_CMD" false)
+        (lib.cmakeBool "LICHII_TESTS" true)
+        (lib.cmakeBool "LICHII_CMD" true)
+        (lib.cmakeBool "USE_DISCORD_PRESENCE" false)
+        # CI builds no room server; kept for this build's own use.
         (lib.cmakeBool "LICHII_ROOM" true)
+        (lib.cmakeFeature "LICHII_TZDB_PATH" "${tzdb}")
         (lib.cmakeBool "LICHII_INSTALL_UDEV_RULES" true)
         # Default "custom" preset adds no -march (baseline x86-64). Desktop is Zen 3, laptop Zen 4.
         (lib.cmakeFeature "LICHII_BUILD_PRESET" "zen2")
