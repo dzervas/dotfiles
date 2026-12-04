@@ -17,6 +17,7 @@
     ./git.nix
     ./ghostty.nix
     ./neovim
+    ./ntfy.nix
     ./options.nix
     ./pi.nix
     ./recording-sign.nix
