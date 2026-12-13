@@ -1,27 +1,8 @@
-import { compact, estimateTokens, type ExtensionAPI, type SessionBoundaryDraft } from "@earendil-works/pi-coding-agent";
+import { compact, estimateTokens, SettingsManager, type ExtensionAPI } from "@earendil-works/pi-coding-agent";
 import { Type } from "typebox";
 import { getPrompt } from "./lib/prompts.ts";
-import {
-	compactionBudget,
-	formatToolLog,
-	NUDGE_TYPE,
-	planSquash,
-	readState,
-	STATE_TYPE,
-	stripToolLog,
-	suggestionThreshold,
-	TARGET_RATIO,
-} from "./lib/context-squash.ts";
+import { compactionBudget, formatToolLog, planSquash, squashThreshold, stripToolLog } from "./lib/context-squash.ts";
 
-// Context pressure helper:
-// - With at most min(15% of the window, 65k tokens) left, nudges once per cycle.
-// - Offers squashing only at the final pre-settlement boundary, after tools, retries
-//   and queued continuations finish. Accepted edits need this actionable boundary;
-//   agent_settled is notification-only. "No" is remembered for the session.
-// - `compact` tool: deferred until the run settles, then pi compacts and the run resumes.
-// - Every compaction gets a deterministic log of earlier tool calls appended to its summary.
-
-const PROMPT_TIMEOUT_MS = 5 * 60_000;
 const MIN_COMPACT_RATIO = 0.5;
 const VIRTUAL_MODEL_API = "pi-virtual";
 
@@ -29,11 +10,7 @@ const percent = (ratio: number) => `${Math.round(ratio * 100)}%`;
 
 export default function contextSquash(pi: ExtensionAPI): void {
 	let pendingCompact: { note?: string } | undefined;
-	let unseenToolResults = new Set<string>();
-	const reset = () => {
-		pendingCompact = undefined;
-		unseenToolResults.clear();
-	};
+	const reset = () => { pendingCompact = undefined; };
 	const hideDirectCompact = () => {
 		const active = pi.getActiveTools();
 		if (active.includes("compact")) pi.setActiveTools(active.filter((name) => name !== "compact"));
@@ -46,47 +23,21 @@ export default function contextSquash(pi: ExtensionAPI): void {
 	pi.on("session_tree", hideDirectCompact);
 	pi.on("session_shutdown", reset);
 
+	// Pi commits turn_end edits before testing the threshold for either a tool
+	// continuation or a finished run. Let it summarize if the edited context still needs it.
 	pi.on("turn_end", (event, ctx) => {
-		unseenToolResults = new Set(event.toolResultEntryIds);
-		if (pendingCompact) return;
+		if (pendingCompact || event.outcome !== "completed" || ctx.signal?.aborted) return;
 		const usage = ctx.getContextUsage();
-		if (!usage?.tokens || !usage.contextWindow || usage.tokens < suggestionThreshold(usage.contextWindow)) return;
-		if (readState(ctx.sessionManager.getBranch()).nudged) return;
-		const entries: SessionBoundaryDraft[] = [{
-			type: "custom_message",
-			customType: NUDGE_TYPE,
-			display: false,
-			content: getPrompt("context-squash", "compaction-nudge", { usage: percent(usage.tokens / usage.contextWindow) }),
-		}];
-		return { entries };
-	});
+		if (!usage?.tokens || !usage.contextWindow) return;
+		const settings = SettingsManager.inMemory(pi.getSettings()).getCompactionSettings(ctx.model);
+		if (!settings.enabled || usage.tokens < squashThreshold(usage.contextWindow, settings.reserveTokens)) return;
 
-	pi.on("agent_before_settle", async (event, ctx) => {
-		if (pendingCompact || !ctx.hasUI || event.outcome !== "completed" || event.continue || ctx.hasPendingMessages()) return;
-		const usage = ctx.getContextUsage();
-		if (!usage?.tokens || !usage.contextWindow || usage.tokens < suggestionThreshold(usage.contextWindow)) return;
-		const branch = ctx.sessionManager.getBranch();
-		if (readState(branch).declined) return;
-		const plan = planSquash(branch, unseenToolResults, estimateTokens);
-		const projected = (usage.tokens - plan.savedTokens) / usage.contextWindow;
-		if (plan.edits.length === 0 || projected >= TARGET_RATIO) return;
-		const signal = ctx.signal;
-		if (signal?.aborted) return;
-		const leafId = ctx.sessionManager.getLeafId();
-		const choice = await ctx.ui.select(
-			`Context at ${percent(usage.tokens / usage.contextWindow)}. Squash ${plan.edits.length} old tool outputs (→ ~${percent(projected)})?`,
-			["Not yet", "Yes", "No"],
-			{ timeout: PROMPT_TIMEOUT_MS, signal },
-		);
-		// User input or session navigation while the dialog was open invalidates
-		// the idle offer; don't apply a stale plan or delay their queued work.
-		if (signal?.aborted || ctx.hasPendingMessages() || ctx.sessionManager.getLeafId() !== leafId) return;
-		if (choice === "Yes") {
-			return {
-				entries: [...plan.edits, { type: "custom", customType: STATE_TYPE, data: { squashed: plan.edits.length } }],
-			};
+		const exclude = new Set(event.toolResultEntryIds);
+		for (const entry of event.entries) {
+			if (entry.type === "context_edit") exclude.add(entry.targetId);
 		}
-		if (choice === "No") return { entries: [{ type: "custom", customType: STATE_TYPE, data: { declined: true } }] };
+		const edits = planSquash(ctx.sessionManager.getBranch(), exclude, estimateTokens);
+		if (edits.length) return { entries: [...event.entries, ...edits] };
 	});
 
 	pi.registerTool({

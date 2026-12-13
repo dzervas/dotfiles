@@ -51,8 +51,8 @@ test("catalogue callers have real sections, and every section has a caller", () 
 });
 
 test("renders numeric values and rejects inherited variables", () => {
-	assert.match(getPrompt("context-squash", "compaction-nudge", { usage: 85 }), /85 of the window/);
-	assert.throws(() => getPrompt("context-squash", "compaction-nudge", Object.create({ usage: "inherited" })), /Missing prompt variable/);
+	assert.match(getPrompt("context-squash", "compaction-refused", { usage: 45 }), /Context is at 45;/);
+	assert.throws(() => getPrompt("context-squash", "compaction-refused", Object.create({ usage: "inherited" })), /Missing prompt variable/);
 });
 
 test("renders catalogue variables in one pass, leaving inserted text and JSON literal", () => {

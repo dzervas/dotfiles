@@ -4,7 +4,7 @@ import { EventEmitter } from "node:events";
 import spinner from "../titlebar-spinner.ts";
 import jjUndo from "../jj-undo.ts";
 import { HUMAN_INPUT_EVENT } from "../lib/human-input.ts";
-import { createLivenessHost, installSubagentLivenessHost, restoreBlockReason, titleAnimation } from "../lib/subagent-liveness.ts";
+import { createLivenessHost, installSubagentLivenessHost, restoreBlockReason } from "../lib/subagent-liveness.ts";
 
 const key = Symbol.for("@agegr/pi-web/session-liveness/v1");
 const globals = globalThis as Record<symbol, any>;
@@ -76,10 +76,7 @@ test("never overwrites a foreign host and fails closed when its state cannot be 
 	delete globals[key];
 });
 
-test("waiting wins; unknown is not a sticky spinner but blocks restore", () => {
-	assert.equal(titleAnimation(true, true, "active"), "waiting");
-	assert.equal(titleAnimation(false, false, "active"), "working");
-	assert.equal(titleAnimation(false, false, "unknown"), "idle");
+test("unknown and active child states block restore", () => {
 	assert.match(restoreBlockReason("unknown")!, /unknown/);
 	assert.match(restoreBlockReason("active")!, /stop running/);
 	assert.equal(restoreBlockReason("idle"), undefined);

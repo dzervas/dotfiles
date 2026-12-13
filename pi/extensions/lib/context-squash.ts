@@ -5,15 +5,12 @@ import { getPrompt } from "./prompts.ts";
 
 type AgentMessage = Extract<SessionEntry, { type: "message" }>["message"];
 
-export const STATE_TYPE = "context-squash";
-export const NUDGE_TYPE = "context-squash-nudge";
-const SUGGEST_RATIO = 0.85;
+const SQUASH_RATIO = 0.85;
 const MAX_REMAINING_TOKENS = 65_000;
-export const TARGET_RATIO = 0.5;
 
-/** Trigger with at most 15% of the window or 65k tokens left, whichever is smaller. */
-export function suggestionThreshold(contextWindow: number): number {
-	return Math.max(contextWindow * SUGGEST_RATIO, contextWindow - MAX_REMAINING_TOKENS);
+/** Start at the normal pressure threshold, or earlier if Pi reserves more space. */
+export function squashThreshold(contextWindow: number, reserveTokens: number): number {
+	return Math.min(Math.max(contextWindow * SQUASH_RATIO, contextWindow - MAX_REMAINING_TOKENS), contextWindow - reserveTokens);
 }
 export const KEEP_ERROR_CHARS = 2000;
 export const ARG_CHARS = 80;
@@ -96,50 +93,22 @@ function contextStart(branch: SessionEntry[]): number {
 	return 0;
 }
 
-export interface SquashPlan {
-	edits: SessionBoundaryDraft[];
-	savedTokens: number;
-}
-
 /**
  * Squash every tool output still in context except short errors, results the model has not
- * seen yet (`unseen`, the current turn's results) and results already context-edited.
+ * seen yet (the current turn's results) and results already context-edited.
  */
-export function planSquash(branch: SessionEntry[], unseen: ReadonlySet<string>, estimate: Estimate): SquashPlan {
+export function planSquash(branch: SessionEntry[], exclude: ReadonlySet<string>, estimate: Estimate): SessionBoundaryDraft[] {
 	const edited = new Set(branch.flatMap((entry) => (entry.type === "context_edit" ? [entry.targetId] : [])));
 	const edits: SessionBoundaryDraft[] = [];
-	let savedTokens = 0;
 	for (const entry of branch.slice(contextStart(branch))) {
 		const result = toolResultOf(entry);
-		if (!result || unseen.has(entry.id) || edited.has(entry.id)) continue;
+		if (!result || exclude.has(entry.id) || edited.has(entry.id)) continue;
 		if (result.isError && textOf(result).length < KEEP_ERROR_CHARS) continue;
 		const content = [{ type: "text" as const, text: stubFor(result) }];
-		const saved = estimate(result as unknown as AgentMessage) - estimate({ ...result, content } as unknown as AgentMessage);
-		if (saved <= 0) continue;
-		savedTokens += saved;
+		if (estimate({ ...result, content } as unknown as AgentMessage) >= estimate(result as unknown as AgentMessage)) continue;
 		edits.push({ type: "context_edit", targetId: entry.id, replacement: { content } });
 	}
-	return { edits, savedTokens };
-}
-
-export interface SquashState {
-	declined: boolean;
-	nudged: boolean;
-}
-
-/** Derived from the branch so reloads and forks see the right state. */
-export function readState(branch: SessionEntry[]): SquashState {
-	let declined = false;
-	let nudged = false;
-	for (const entry of branch) {
-		if (entry.type === "compaction") nudged = false;
-		else if (entry.type === "custom" && entry.customType === STATE_TYPE) {
-			const data = entry.data as { declined?: boolean; squashed?: number } | undefined;
-			if (data?.declined) declined = true;
-			if (data?.squashed !== undefined) nudged = false;
-		} else if (entry.type === "custom_message" && entry.customType === NUDGE_TYPE) nudged = true;
-	}
-	return { declined, nudged };
+	return edits;
 }
 
 /** Total budget for summary + tool log: pi's summary cap doubled, or a tenth of large windows. */

@@ -60,9 +60,6 @@ Prompt to send in the fresh session
 === ext:clean-alias tool-description ===
 End this session and start a fresh one, optionally sending a prompt to the new session. Use when the current conversation context should be discarded.
 
-=== ext:context-squash compaction-nudge ===
-Context usage is at {{usage}} of the window. At your next natural gap (a subtask finished, tests passing, before starting a new phase), consider calling `await tools.compact({})` through Code Mode. Do not interrupt work in progress for it.
-
 === ext:context-squash compaction-refused ===
 Context is at {{usage}}; compaction is refused below 50%. Continue working.
 

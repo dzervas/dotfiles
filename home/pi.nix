@@ -403,6 +403,10 @@ in {
         "cpa/gpt-6.2-sol"
         "cpa/gpt-6.3-astra"
         # "claude-fable-5-2"
+
+        "llama.cpp/deepseek-v4.1-flash"
+        "llama.cpp/qwen3.8-flash-next"
+        "llama.cpp/qwen4-35b-a3b"
       ];
     };
   };

@@ -49,10 +49,6 @@ export function installSubagentLivenessHost(): (sessionId: string) => ChildState
 		: "unknown";
 }
 
-export function titleAnimation(waiting: boolean, parentWorking: boolean, children: ChildState) {
-	return waiting ? "waiting" : parentWorking || children === "active" ? "working" : "idle";
-}
-
 export function restoreBlockReason(state: ChildState): string | undefined {
 	if (state === "active") return "stop running subagents before restoring repository state";
 	if (state === "unknown") return "subagent state is unknown; refusing to restore repository state";

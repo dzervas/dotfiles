@@ -1,17 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import type { SessionEntry } from "@earendil-works/pi-coding-agent";
-import {
-	compactionBudget,
-	formatToolLog,
-	NUDGE_TYPE,
-	planSquash,
-	readState,
-	STATE_TYPE,
-	stripToolLog,
-	stubFor,
-	suggestionThreshold,
-} from "../lib/context-squash.ts";
+import { compactionBudget, formatToolLog, planSquash, stripToolLog, stubFor } from "../lib/context-squash.ts";
 
 const base = (id: string) => ({ id, parentId: null, timestamp: "2026-10-14T00:00:00.000Z" });
 const estimate = (message: unknown) =>
@@ -43,18 +33,6 @@ function result(id: string, text: string, extra: Record<string, unknown> = {}): 
 
 const big = "line\n".repeat(400);
 
-for (const [window, threshold] of [
-	[128_000, 108_800],
-	[256_000, 217_600],
-	[870_000, 805_000],
-	[1_000_000, 935_000],
-	[1_050_000, 985_000],
-]) {
-	test(`suggestion threshold for ${window} tokens is ${threshold}`, () => {
-		assert.equal(suggestionThreshold(window), threshold);
-	});
-}
-
 test("squashes outputs but keeps short errors, unseen and already edited results", () => {
 	const branch = [
 		call("1", "read", { path: "a.ts" }),
@@ -71,13 +49,12 @@ test("squashes outputs but keeps short errors, unseen and already edited results
 		call("6", "read", { path: "tiny" }),
 		result("6", "x"),
 	];
-	const plan = planSquash(branch, new Set(["r-5"]), estimate);
+	const edits = planSquash(branch, new Set(["r-5"]), estimate);
 	assert.deepEqual(
-		plan.edits.map((edit) => (edit as { targetId: string }).targetId),
+		edits.map((edit) => (edit as { targetId: string }).targetId),
 		["r-1", "r-3"],
 	);
-	assert.ok(plan.savedTokens > 0);
-	const stub = (plan.edits[0] as { replacement: { content: { text: string }[] } }).replacement.content[0].text;
+	const stub = (edits[0] as { replacement: { content: { text: string }[] } }).replacement.content[0].text;
 	assert.equal(stub, "[read output squashed: ok, 400 lines; re-run the tool if you need it]");
 });
 
@@ -89,9 +66,9 @@ test("only squashes entries still in context after the latest compaction", () =>
 		result("2", big),
 		{ ...base("c"), type: "compaction", summary: "s", firstKeptEntryId: "a-2", tokensBefore: 1 } as unknown as SessionEntry,
 	];
-	const plan = planSquash(branch, new Set(), estimate);
+	const edits = planSquash(branch, new Set(), estimate);
 	assert.deepEqual(
-		plan.edits.map((edit) => (edit as { targetId: string }).targetId),
+		edits.map((edit) => (edit as { targetId: string }).targetId),
 		["r-2"],
 	);
 });
@@ -108,17 +85,6 @@ test("stubs list nested and legacy codemode calls with truncated args", () => {
 
 	const legacy = result("2", "done", { toolName: "codemode", details: { calls: [{ name: "bash", args: "{}", status: "error" }] } });
 	assert.match(stubFor((legacy as unknown as { message: never }).message), /\n {2}- bash\(\{\}\) → error$/);
-});
-
-test("state: declined sticks, nudge resets after squash or compaction", () => {
-	const nudge = { ...base("n"), type: "custom_message", customType: NUDGE_TYPE, content: "", display: false } as unknown as SessionEntry;
-	const squashed = { ...base("s"), type: "custom", customType: STATE_TYPE, data: { squashed: 3 } } as unknown as SessionEntry;
-	const declined = { ...base("d"), type: "custom", customType: STATE_TYPE, data: { declined: true } } as unknown as SessionEntry;
-	const compaction = { ...base("c"), type: "compaction", summary: "", firstKeptEntryId: "n", tokensBefore: 0 } as unknown as SessionEntry;
-	assert.deepEqual(readState([]), { declined: false, nudged: false });
-	assert.deepEqual(readState([nudge]), { declined: false, nudged: true });
-	assert.deepEqual(readState([nudge, squashed]), { declined: false, nudged: false });
-	assert.deepEqual(readState([declined, nudge, compaction]), { declined: true, nudged: false });
 });
 
 test("budget is max(min(0.8 × reserve × 2, maxTokens), window / 10)", () => {
