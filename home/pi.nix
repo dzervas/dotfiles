@@ -3,7 +3,7 @@
   pi-coding-agent-package = pkgs.pi-coding-agent-latest;
   piPackages = [
     "npm:pi-subagents@0.90.0"
-    "npm:pi-cliproxyapi-provider@0.16.35"
+    "npm:pi-cliproxyapi-provider@0.16.40"
     {
       source = "git:github.com/mattpocock/skills@v1.3.2";
       extensions = [];
@@ -401,7 +401,7 @@ in {
       enabledModels = [
         # "claude-opus-5-5"
         "cpa/gpt-6.2-sol"
-        "cpa/gpt-6.2-astra"
+        "cpa/gpt-6.3-astra"
         # "claude-fable-5-2"
       ];
     };

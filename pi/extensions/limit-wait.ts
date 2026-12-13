@@ -8,16 +8,24 @@
  *
  * The modal has a 10-minute countdown; if you don't respond it auto-picks
  * "Wait". While waiting it retries the turn — reusing the /continue mechanism so
- * nothing is added to the context — either at the provider's reset time (parsed
- * from the `retry-after` header or the error text when available) or every 10
- * minutes otherwise. It keeps retrying until the turn succeeds or you cancel
- * (Esc during the wait, `/limit-cancel`, or by sending a new message).
+ * nothing is added to the context — at the provider's reset time when known
+ * (parsed from the `retry-after` header, cpa's `reset_seconds`/`reset_time` JSON
+ * body, or text like "try again in 45s"), otherwise on a scaled fallback: 10
+ * minutes, then 20, 40, ... capped at 6 hours. Pi's own auto-retry is cancelled
+ * for these errors so it does not fire before the requested reset. The countdown
+ * shows how much time remains. It keeps retrying until the turn succeeds or you
+ * cancel (Esc during the wait, `/limit-cancel`, or by sending a new message).
  */
 
 import type { ExtensionAPI, ExtensionContext, Theme } from "@earendil-works/pi-coding-agent";
 import type { Component, TUI } from "@earendil-works/pi-tui";
 import { Key, matchesKey, wrapTextWithAnsi } from "@earendil-works/pi-tui";
 import { registerResumeContextStripper, triggerResume } from "./lib/resume-turn";
+import {
+	parseResetFromErrorBody,
+	parseResetFromText,
+	parseRetryAfter,
+} from "./lib/limit-reset";
 
 const TEN_MINUTES_MS = 10 * 60_000;
 const MIN_DELAY_MS = 5_000;
@@ -51,33 +59,6 @@ function fmtDuration(ms: number): string {
 	return h > 0 ? `${h}:${pad(m)}:${pad(s)}` : `${m}:${pad(s)}`;
 }
 
-/** Parse a `retry-after` header (seconds or HTTP date) into an absolute epoch ms. */
-function parseRetryAfter(headers: Record<string, string>): number | undefined {
-	const raw = headers["retry-after"] ?? headers["Retry-After"];
-	if (!raw) return undefined;
-	const seconds = Number(raw);
-	if (Number.isFinite(seconds)) return Date.now() + seconds * 1000;
-	const date = Date.parse(raw);
-	return Number.isNaN(date) ? undefined : date;
-}
-
-/** Best-effort "resets in ~3h" / "try again in 45s" parsing from error text. */
-function parseResetFromText(text: string | undefined): number | undefined {
-	if (!text) return undefined;
-	const match = text.match(/(?:resets?|try again|retry)\s+(?:in|after)\s+~?\s*(\d+)\s*(h|hours?|m|mins?|minutes?|s|secs?|seconds?)/i);
-	if (!match) return undefined;
-	const value = Number(match[1]);
-	if (!Number.isFinite(value)) return undefined;
-	const unit = match[2].toLowerCase();
-	const factor = unit.startsWith("h") ? 3600_000 : unit.startsWith("m") ? 60_000 : 1000;
-	return Date.now() + value * factor;
-}
-
-/** Short human hint like "Resets in ~3h", extracted verbatim from the error. */
-function resetHint(text: string | undefined): string | undefined {
-	return text?.match(/resets?\s+(?:in|at)\s+[^.\n]+/i)?.[0]?.trim();
-}
-
 /** Modal component: two choices with a live countdown that auto-picks "wait". */
 class LimitModal implements Component {
 	private interval: ReturnType<typeof setInterval>;
@@ -88,6 +69,7 @@ class LimitModal implements Component {
 		private readonly theme: Theme,
 		private readonly errorText: string,
 		private readonly deadline: number,
+		private readonly resetAt: number | undefined,
 		private readonly onDone: (choice: "wait" | "cancel") => void,
 	) {
 		this.interval = setInterval(() => {
@@ -133,6 +115,9 @@ class LimitModal implements Component {
 			}
 		}
 		lines.push("");
+		if (this.resetAt !== undefined) {
+			lines.push(theme.fg("accent", `Provider reset in ${fmtDuration(this.resetAt - Date.now())} — retrying automatically then`));
+		}
 		lines.push(theme.fg("dim", `Auto-continuing in ${fmtDuration(remaining)} if you don't choose.`));
 		lines.push("");
 		lines.push(theme.fg("accent", "⏎ Wait for the limit to reset — retry automatically"));
@@ -154,6 +139,8 @@ export default function limitWaitExtension(pi: ExtensionAPI): void {
 	// Reset time captured from the most recent 429 provider response.
 	let captured429ResetAt: number | undefined;
 	let captured429At = 0;
+	// Number of consecutive fallback waits when the provider gives no reset time.
+	let fallbackAttempt = 0;
 
 	function clearTimers(): void {
 		if (retryTimer) clearTimeout(retryTimer);
@@ -164,6 +151,7 @@ export default function limitWaitExtension(pi: ExtensionAPI): void {
 
 	function stopWaiting(ctx: ExtensionContext, notice?: string): void {
 		waiting = false;
+		fallbackAttempt = 0;
 		clearTimers();
 		escUnsub?.();
 		escUnsub = undefined;
@@ -171,14 +159,22 @@ export default function limitWaitExtension(pi: ExtensionAPI): void {
 		if (notice) ctx.ui.notify(notice, "info");
 	}
 
-	function computeDelayMs(errorText: string | undefined): number {
-		let resetAt: number | undefined;
+	/** Absolute reset deadline from the 429 response, or undefined if unknown. */
+	function computeResetAt(errorText: string | undefined): number | undefined {
+		const bodyResetAt = parseResetFromErrorBody(errorText);
+		if (bodyResetAt !== undefined) return bodyResetAt;
 		if (captured429ResetAt && Date.now() - captured429At < RESET_FRESHNESS_MS) {
-			resetAt = captured429ResetAt;
+			return captured429ResetAt;
 		}
-		resetAt ??= parseResetFromText(errorText);
-		if (resetAt === undefined) return TEN_MINUTES_MS;
-		const delay = resetAt - Date.now() + RESET_BUFFER_MS;
+		return parseResetFromText(errorText);
+	}
+
+	function computeDelayMs(resetAt: number | undefined): number {
+		if (resetAt !== undefined) {
+			const delay = resetAt - Date.now() + RESET_BUFFER_MS;
+			return Math.min(MAX_DELAY_MS, Math.max(MIN_DELAY_MS, delay));
+		}
+		const delay = TEN_MINUTES_MS * 2 ** Math.max(0, fallbackAttempt - 1);
 		return Math.min(MAX_DELAY_MS, Math.max(MIN_DELAY_MS, delay));
 	}
 
@@ -196,12 +192,16 @@ export default function limitWaitExtension(pi: ExtensionAPI): void {
 		}
 	}
 
-	function updateWidget(ctx: ExtensionContext, fireAt: number): void {
+	function updateWidget(ctx: ExtensionContext, fireAt: number, resetAt: number | undefined): void {
 		if (isCtxStale(ctx) || !ctx.hasUI) return;
 		const remaining = fmtDuration(fireAt - Date.now());
-		ctx.ui.setWidget("limit-wait", [
+		const lines = [
 			ctx.ui.theme.fg("warning", `⏳ Usage limit — retrying in ${remaining} · Esc to cancel`),
-		]);
+		];
+		if (resetAt !== undefined) {
+			lines.push(ctx.ui.theme.fg("muted", `Reset in ${fmtDuration(resetAt - Date.now())}`));
+		}
+		ctx.ui.setWidget("limit-wait", lines);
 	}
 
 	function armEscapeCancel(ctx: ExtensionContext): void {
@@ -216,12 +216,12 @@ export default function limitWaitExtension(pi: ExtensionAPI): void {
 		});
 	}
 
-	function scheduleRetry(ctx: ExtensionContext, errorText: string | undefined): void {
+	function scheduleRetry(ctx: ExtensionContext, resetAt: number | undefined): void {
 		clearTimers();
-		const delay = computeDelayMs(errorText);
+		const delay = computeDelayMs(resetAt);
 		const fireAt = Date.now() + delay;
 
-		updateWidget(ctx, fireAt);
+		updateWidget(ctx, fireAt, resetAt);
 		countdownTimer = setInterval(() => {
 			const active = latestCtx ?? ctx;
 			if (isCtxStale(active)) {
@@ -230,7 +230,7 @@ export default function limitWaitExtension(pi: ExtensionAPI): void {
 				clearTimers();
 				return;
 			}
-			updateWidget(active, fireAt);
+			updateWidget(active, fireAt, resetAt);
 		}, 1000);
 		countdownTimer.unref?.();
 
@@ -244,34 +244,41 @@ export default function limitWaitExtension(pi: ExtensionAPI): void {
 			if (active.hasUI) active.ui.setWidget("limit-wait", undefined);
 			if (!triggerResume(pi, active.isIdle(), active.hasPendingMessages())) {
 				// Agent busy right now — check again shortly.
-				scheduleRetry(active, errorText);
+				scheduleRetry(active, resetAt);
 			}
 		}, delay);
 		retryTimer.unref?.();
 	}
 
 	async function handleLimit(ctx: ExtensionContext, errorText: string): Promise<void> {
+		const resetAt = computeResetAt(errorText);
+		if (resetAt !== undefined) fallbackAttempt = 0;
+		else fallbackAttempt++;
+
+		// Pi auto-retries retryable provider errors right after agent_end. Cancel that
+		// so the reset timer, not Pi's exponential backoff, controls the retry.
+		void ctx.abort();
+
 		// Already committed to waiting: retry silently, no modal.
 		if (waiting) {
 			waiting = true;
 			armEscapeCancel(ctx);
-			scheduleRetry(ctx, errorText);
+			scheduleRetry(ctx, resetAt);
 			return;
 		}
 		if (modalOpen) return;
 
 		modalOpen = true;
-		const hint = resetHint(errorText);
 		const choice = await ctx.ui.custom<"wait" | "cancel">((tui, theme, _kb, done) => {
 			const deadline = Date.now() + TEN_MINUTES_MS;
-			return new LimitModal(tui, theme, hint ?? errorText, deadline, done);
+			return new LimitModal(tui, theme, errorText, deadline, resetAt, done);
 		});
 		modalOpen = false;
 
 		if (choice === "wait") {
 			waiting = true;
 			armEscapeCancel(ctx);
-			scheduleRetry(ctx, errorText);
+			scheduleRetry(ctx, resetAt);
 		} else {
 			stopWaiting(ctx, "Usage-limit wait cancelled");
 		}
@@ -315,6 +322,7 @@ export default function limitWaitExtension(pi: ExtensionAPI): void {
 		escUnsub = undefined;
 		latestCtx = undefined;
 		waiting = false;
+		fallbackAttempt = 0;
 	});
 
 	pi.registerCommand("limit-cancel", {

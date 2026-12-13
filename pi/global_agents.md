@@ -88,3 +88,11 @@ Do not delegate trivial tasks or duplicate the same work without a reason.
 
 Use the cheapest suitable specialized agent.
 Agent definitions should determine their normal model and tool access.
+
+## User facing commands to run
+
+When you give commands for the user to run on the host (not on a remote machine over ssh) always
+give fish syntax
+
+Heavily prefer jj, rg and fd, instead of the classic git/grep/find.
+This is a soft rule since it might be just easier to run git/grep/find.

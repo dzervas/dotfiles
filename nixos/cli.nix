@@ -106,12 +106,10 @@
       htop = "btop";
       cat = "bat -p --style=header-filename,header-filesize,snip --paging=never";
       diff = "colordiff -ub";
-      grep = "rg";
       less = "bat -p --color=always";
       ll = "lsd -Fal";
       ls = "lsd -F";
       lsusb = "cyme";
-      find = "fd";
     };
 
     etc."codex/requirements.toml".source = pkgs.writers.writeTOML "requirements.toml" {
