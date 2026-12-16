@@ -22,15 +22,14 @@ in {
     enable = true;
     package = brave;
     commandLineArgs = [
-      # "--ozone-platform=wayland" # Breaks with vulkan
-      "--ozone-platform=x11" # Breaks with vulkan
+      "--ozone-platform=wayland"
       "--enable-features=WebRTCPipeWireCapturer"
       "--enable-features=WaylandWindowDecorations" # Fixes native notifications
       "--enable-logging=stderr"
       "--ignore-gpu-blocklist"
 
-      # not supported with ozone-platform wayland
-      "--enable-features=VaapiVideoDecoder,VaapiIgnoreDriverChecks,Vulkan,DefaultANGLEVulkan,VulkanFromANGLE"
+      # Forcing Vulkan here caused a black window on Wayland.
+      "--enable-features=VaapiVideoDecoder,VaapiIgnoreDriverChecks"
     ];
   };
 }

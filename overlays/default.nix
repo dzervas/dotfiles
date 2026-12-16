@@ -37,19 +37,6 @@ final: prev: {
   # nix-update:docker-secrets-engine
   docker-secrets-engine = prev.callPackage ./docker-secrets-engine.nix {};
 
-  # nix-update:brave
-  # TODO: This uses the nightly releases
-  # https://github.com/Mic92/nix-update/issues/639
-  brave = prev.brave.overrideAttrs (
-    finalAttrs: _oldAttrs: {
-      version = "1.103.13";
-      src = final.fetchurl {
-        url = "https://github.com/brave/brave-browser/releases/download/v${finalAttrs.version}/brave-browser_${finalAttrs.version}_amd64.deb";
-        sha256 = "21d7ac36b64a408dc598bb6ec3db84b07b2cbca854d26b28055a2fb5b94a2e77";
-      };
-    }
-  );
-
   # nix-update:xwin
   # docs/testing.md of Leonida: xwin 0.10.0 lays out Windows SDK 10.0.26100, older ones may not
   xwin = prev.xwin.overrideAttrs (

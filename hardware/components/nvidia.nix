@@ -17,5 +17,8 @@ _: {
     nvidiaSettings = true;
   };
 
+  # Chromium's GPU sandbox allows this manifest under /etc, not /run/opengl-driver.
+  environment.etc."vulkan/icd.d/nvidia_icd.json".source = "/run/opengl-driver/share/vulkan/icd.d/nvidia_icd.json";
+
   hardware.nvidia-container-toolkit.enable = true;
 }
