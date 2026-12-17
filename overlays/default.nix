@@ -65,16 +65,16 @@ final: prev: {
   # nix-update:atuin
   atuin = prev.atuin.overrideAttrs (
     finalAttrs: _oldAttrs: {
-      version = "18.26.0";
+      version = "18.28.0";
 
       src = final.fetchFromGitHub {
         owner = "atuinsh";
         repo = "atuin";
         tag = "v${finalAttrs.version}";
-        hash = "sha256-M7/+0jVkwD/ojZu84YaktMqvutkN3Xc3BAv6bnDjfQY=";
+        hash = "sha256-J2AeVX58Sfl0WgbAJMfhv7OL3vPsF46LpvTyKqZ6KL0=";
       };
 
-      cargoHash = "sha256-VmfU/3mK9uJNr/Gq16YTcw5RHRfWWDnbQvyfyLPbHA8=";
+      cargoHash = "sha256-jStFR1P+qEoUj1ibrV0f6yn1j9zptkEq57o0EORx7dU=";
 
       cargoDeps = final.rustPlatform.fetchCargoVendor {
         inherit (finalAttrs) pname version src;

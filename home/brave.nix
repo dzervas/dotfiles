@@ -1,11 +1,16 @@
-{ pkgs, lib, ... }: let
+{ pkgs, lib, osConfig, ... }: let
+  nvidiaIcd = "vulkan/icd.d/nvidia_icd.json";
+
   # nixpkgs' brave has no `.override` (make-brave.nix is applied to extra args in
   # brave/default.nix), but home-manager's chromium module needs it for commandLineArgs
   brave = pkgs.brave // {
     override = { commandLineArgs ? "", ... }: pkgs.brave.overrideAttrs (old: {
       preFixup = old.preFixup + ''
-          gappsWrapperArgs+=( --add-flags ${lib.escapeShellArg commandLineArgs} )
-        '';
+        gappsWrapperArgs+=( --add-flags ${lib.escapeShellArg commandLineArgs} )
+      '' + lib.optionalString (builtins.hasAttr nvidiaIcd osConfig.environment.etc) ''
+        # Use the manifest path allowed by Chromium's GPU sandbox.
+        gappsWrapperArgs+=( --set VK_DRIVER_FILES /etc/${nvidiaIcd} )
+      '';
     });
   };
 in {
@@ -25,6 +30,7 @@ in {
       "--ozone-platform=wayland"
       "--enable-features=WebRTCPipeWireCapturer"
       "--enable-features=WaylandWindowDecorations" # Fixes native notifications
+      "--disable-features=OutdatedBuildDetector,UseChromeOSDirectVideoDecoder,VulkanFromANGLE"
       "--enable-logging=stderr"
       "--ignore-gpu-blocklist"
 
