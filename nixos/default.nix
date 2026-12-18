@@ -81,4 +81,19 @@
       wireplumber.enable = true;
     };
   };
+
+  # NixOS links /usr/bin/sh and /usr/bin/env during its own activation, but not
+  # bash, python or python3. /bin is a symlink to /usr/bin, so linking here also
+  # covers /bin/bash, /bin/python and /bin/python3. Python points at the
+  # home-manager profile so it tracks the current Python environment and its
+  # installed packages.
+  system.activationScripts.usrBinCompat.text = ''
+    mkdir -p -m 0755 /usr/bin
+    ln -sfn ${pkgs.bashInteractive}/bin/bash /usr/bin/.bash.tmp
+    mv -Tf /usr/bin/.bash.tmp /usr/bin/bash
+    ln -sfn ${config.home-manager.users.dzervas.home.profileDirectory}/bin/python /usr/bin/.python.tmp
+    mv -Tf /usr/bin/.python.tmp /usr/bin/python
+    ln -sfn ${config.home-manager.users.dzervas.home.profileDirectory}/bin/python3 /usr/bin/.python3.tmp
+    mv -Tf /usr/bin/.python3.tmp /usr/bin/python3
+  '';
 }

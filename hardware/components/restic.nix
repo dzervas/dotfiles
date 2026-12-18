@@ -3,7 +3,7 @@
 in {
   environment = {
     sessionVariables = {
-      RESTIC_REPOSITORY = "rclone:backup:/rclone/backups/desktop";
+      RESTIC_REPOSITORY = "rclone:hetzner:/rclone/desktop";
       RESTIC_PASSWORD_COMMAND = "op read op://Nix/restic/password";
     };
     systemPackages = with pkgs; [
@@ -20,9 +20,6 @@ in {
         "${homedir}/.BurpSuite/UserConfigPro.json"
         "${homedir}/.java/.userPrefs"
         "${homedir}/.binaryninja"
-
-        "${homedir}/.var/app/org.ryujinx.Ryujinx/config/Ryujinx/bis/user"
-        "${homedir}/.var/app/io.github.ryubing.Ryujinx/config/Ryujinx/bis/user"
       ];
 
       exclude = [
@@ -42,7 +39,7 @@ in {
       ];
 
       runCheck = true;
-      repository = "rclone:backup:/rclone/backups/desktop";
+      repository = "rclone:hetzner-desktop:";
       passwordFile = config.opnix.secrets.restic.path;
       rcloneConfigFile = "/etc/rclone/rclone.conf";
 
@@ -54,7 +51,7 @@ in {
     environmentFile = "/etc/opnix.env"; # contents: OP_SERVICE_ACCOUNT_TOKEN="{your token here}"
     # Set the systemd services that will use 1Password secrets; this makes them wait until
     # secrets are deployed before attempting to start the service.
-    systemdWantedBy = ["restic-backups-documents"];
+    systemdWantedBy = [ "restic-backups-documents" ];
     secrets = {
       restic.source = "{{ op://Nix/restic/password }}";
     };
