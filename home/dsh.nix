@@ -9,10 +9,7 @@
       # follows pnpm's cyclic node_modules symlinks without end
       app = {
         package = pkgs.linkFarm "deepseek-harness-bin" [
-          {
-            name = "bin/dsh";
-            path = lib.getExe pkgs.deepseek-harness;
-          }
+          { name = "bin/dsh"; path = lib.getExe pkgs.deepseek-harness; }
         ];
         binPath = "bin/dsh";
       };
@@ -83,9 +80,12 @@
           "SSH_AUTH_SOCK"
           "GPG_AGENT_INFO"
           "KRB5CCNAME"
-        ] (_: "") // {
-          GH_CONFIG_DIR = sloth.concat' sloth.homeDir "/.config/gh-agent";
-        };
+
+          # Force in-browser UI
+          "DISPLAY"
+          "WAYLAND_DISPLAY"
+        ] (_: "")
+        // { GH_CONFIG_DIR = sloth.concat' sloth.homeDir "/.config/gh-agent"; };
       };
     };
   };

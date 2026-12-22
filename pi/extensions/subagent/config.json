@@ -1,5 +1,4 @@
 {
-  "toolActivation": "eager",
   "pinToolDeclarations": true,
   "fleetView": true,
   "inlineToolDisplay": "summary",

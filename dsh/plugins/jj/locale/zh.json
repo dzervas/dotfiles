@@ -1,0 +1,6 @@
+{
+  "meta": {
+    "title": "Jujutsu 工作区",
+    "description": "在新建会话和环境面板中显示 Starship 风格的 Jujutsu 书签与文件计数。普通 Git 检出保留原有操作。DSH 主机需要安装 jj。"
+  }
+}

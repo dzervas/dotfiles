@@ -6,6 +6,16 @@
 !.mcp.json
 !.pi
 !.pi/permissions.json
+!/dsh/
+!/dsh/plugins/
+!/dsh/plugins/*/
+!/dsh/plugins/*/locale/
+!/dsh/plugins/*/*.js
+!/dsh/plugins/*/*.json
+!/dsh/plugins/*/*.md
+!/dsh/plugins/*/*.svg
+!/dsh/plugins/*/cordis.patch.yml
+!/dsh/plugins/*/locale/*.json
 !flake.lock
 !README.md
 !AGENTS.md

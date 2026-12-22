@@ -36,6 +36,8 @@ final: prev: {
   docker-mcp = prev.callPackage ./docker-mcp.nix {};
   # nix-update:docker-secrets-engine
   docker-secrets-engine = prev.callPackage ./docker-secrets-engine.nix {};
+  # nix-update:rustanka
+  rustanka = prev.callPackage ./rustanka.nix {};
 
   # nix-update:xwin
   # docs/testing.md of Leonida: xwin 0.10.0 lays out Windows SDK 10.0.26100, older ones may not
@@ -65,16 +67,16 @@ final: prev: {
   # nix-update:atuin
   atuin = prev.atuin.overrideAttrs (
     finalAttrs: _oldAttrs: {
-      version = "18.28.0";
+      version = "18.29.0";
 
       src = final.fetchFromGitHub {
         owner = "atuinsh";
         repo = "atuin";
         tag = "v${finalAttrs.version}";
-        hash = "sha256-J2AeVX58Sfl0WgbAJMfhv7OL3vPsF46LpvTyKqZ6KL0=";
+        hash = "sha256-ViD00kcxumxRiemerHPudtRfXId6fEM3lSKgDaZ9Iyo=";
       };
 
-      cargoHash = "sha256-jStFR1P+qEoUj1ibrV0f6yn1j9zptkEq57o0EORx7dU=";
+      cargoHash = "sha256-flLBYaDAOBFKqLPIJq812Ba4zAMF+PQqctUUKRoZk2w=";
 
       cargoDeps = final.rustPlatform.fetchCargoVendor {
         inherit (finalAttrs) pname version src;
@@ -102,16 +104,16 @@ final: prev: {
   # nix-update:pi-coding-agent-latest --custom-dep modelData
   pi-coding-agent-latest = prev.pi-coding-agent.overrideAttrs (
     finalAttrs: _prevAttrs: {
-      version = "1.10.0";
+      version = "1.11.0";
 
       src = final.fetchFromGitHub {
         owner = "earendil-works";
         repo = "pi";
         tag = "v${finalAttrs.version}";
-        hash = "sha256-ip/MzyjVi29f2MoYCYYPIN3UpeUmAElD2U7D/h5A6KE=";
+        hash = "sha256-mpYCgSricM4sIPjjlb88CszuQAwZXpFoWERLAKnA3MI=";
       };
 
-      npmDepsHash = "sha256-Y9cQ9Ow4hC/nY7fxpDziEPU3BNVZXsWXYHvYQGI7X30=";
+      npmDepsHash = "sha256-ehyKZrAkc15DEhNZhLSx3PkvmBmXBFTxPlAeWEX9iX8=";
 
       npmDeps = final.fetchNpmDeps {
         inherit (finalAttrs) src;
@@ -121,7 +123,7 @@ final: prev: {
 
       modelData = final.fetchurl {
         url = "https://registry.npmjs.org/@earendil-works/pi-ai/-/pi-ai-${finalAttrs.version}.tgz";
-        hash = "sha256-9CBEAIPUAZ6VfrqoytZ9gYc8ZmIy8Ii5vE3UrlWNfBE=";
+        hash = "sha256-sczS9723h+2NfuclXnNUppH5oKYQit28ZjfvdRRT7gE=";
       };
 
       # Use upstream's offline build order and TypeScript compiler.

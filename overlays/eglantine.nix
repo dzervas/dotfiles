@@ -19,10 +19,10 @@
     # tag = "build-341";
     # owner = "Djihads80";
     # repo = "Eglantine";
-    tag = "build-715";
+    tag = "build-731";
     owner = "zortos293";
     repo = "Lichii";
-    hash = "sha256-D36vXwcvu13KvbZGhQQ1nG56qfP5Bv06OV49sZft6gY=";
+    hash = "sha256-8AR+FETcpazipQ6xk20tOK9MCb92RlH10SSY2unYtDg=";
   },
   version ? eglantineSrc.tag,
   mainProgram ? "lichii",

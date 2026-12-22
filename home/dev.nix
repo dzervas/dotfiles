@@ -1,5 +1,4 @@
-{ pkgs, ... }:
-{
+{ pkgs, ... }: {
   programs = {
     uv.enable = true;
     kubecolor = {
@@ -90,14 +89,13 @@
     cilium-cli
     kubectx
     kubescape
-    (wrapHelm kubernetes-helm {
-      plugins = with pkgs.kubernetes-helmPlugins; [ helm-git ];
-    })
+    (wrapHelm kubernetes-helm { plugins = with pkgs.kubernetes-helmPlugins; [ helm-git ]; })
     oci-cli
     terraform
     k2tf
     tfautomv
     hurl
+    rustanka
 
     elf2uf2-rs
   ];

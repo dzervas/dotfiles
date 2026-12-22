@@ -106,6 +106,8 @@
       zenity
       eglantine-appimage
       openscad
+
+      solidcraft
     ];
 
     sessionVariables.TERMINAL = config.setup.terminal;

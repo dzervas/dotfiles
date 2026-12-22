@@ -1,0 +1,23 @@
+{
+  "name": "@local/dsh-jj",
+  "version": "0.1.0",
+  "description": "Show Jujutsu checkout identity in the DSH Web session panel.",
+  "private": true,
+  "type": "module",
+  "engines": { "dsh": "0.2.3-alpha.4" },
+  "exports": {
+    ".": "./index.js",
+    "./client": "./client.js",
+    "./locale/*.json": "./locale/*.json",
+    "./icon": "./icon.svg"
+  },
+  "files": ["index.js", "status.js", "client.js", "cordis.patch.yml", "locale/*.json", "icon.svg", "NOTICE.md", "LICENSE-MDI.md"],
+  "dsh": {
+    "bundle": { "patch": "./cordis.patch.yml" },
+    "client": {
+      "platform": "web",
+      "immediately": true,
+      "inject": ["@deepseek-ai/dsh-client-ui-session-panel"]
+    }
+  }
+}

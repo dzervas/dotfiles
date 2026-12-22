@@ -1,0 +1,6 @@
+{
+  "meta": {
+    "title": "Jujutsu checkout",
+    "description": "Show a Starship-style Jujutsu bookmark and file counts on New Session and under Environment. Plain Git checkouts retain their usual controls. Requires jj on the DSH host."
+  }
+}

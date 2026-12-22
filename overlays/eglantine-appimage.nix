@@ -30,11 +30,11 @@
 }: let
   unwrapped = stdenv.mkDerivation rec {
     pname = "eglantine-appimage";
-    version = "build-715";
+    version = "build-731";
 
     src = fetchurl {
       url = "https://github.com/zortos293/Lichii/releases/download/${version}/lichii-linux-x86_64-pgo.AppImage";
-      hash = "sha256-4Gh0FWsvtOZPlTTKL+ujgmmXRAtck4fDYytnYy1ri5A=";
+      hash = "sha256-bgAfPGMUhpCZQVmLxwYIkj2eRcpwy2M8z4BrAro+dYs=";
     };
 
     appimageContents = appimageTools.extract { inherit pname version src; };

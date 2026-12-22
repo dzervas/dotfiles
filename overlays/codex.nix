@@ -6,16 +6,16 @@
 }:
 stdenvNoCC.mkDerivation rec {
   pname = "codex";
-  version = "0.178.0";
+  version = "0.180.0";
 
   src = fetchurl {
     url = "https://registry.npmjs.org/@openai/codex/-/codex-${version}.tgz";
-    hash = "sha256-o5UnFNWx+TGWMMKHlW4Hr/PWQGBQD2Roc1t9mG26zTE=";
+    hash = "sha256-6QHL66EiTVRfZTuEx+FcEF8NIOJJg0wKtuUlsMusZSQ=";
   };
 
   platformSrc = fetchurl {
     url = "https://registry.npmjs.org/@openai/codex/-/codex-${version}-linux-x64.tgz";
-    hash = "sha256-jlvcFaMxsUPhw1hjr4VfKcHUINl9VUiQaqQSoLowWO8=";
+    hash = "sha256-I3zkcwZlklxNSdhw2vOiZgWiT9xgmHq8k5xHCFq0RXE=";
   };
 
   nativeBuildInputs = [ nodejs ];

@@ -1,0 +1,4 @@
+- insert:
+    - id: local-jj-checkout
+      name: '@local/dsh-jj'
+      config: {}
