@@ -3,7 +3,7 @@
   pi-coding-agent-package = pkgs.pi-coding-agent-latest;
   piPackages = [
     "npm:pi-subagents@0.91.0"
-    "npm:pi-cliproxyapi-provider@0.17.0"
+    "npm:pi-cliproxyapi-provider@0.17.3"
     {
       source = "git:github.com/mattpocock/skills@v1.3.2";
       extensions = [];

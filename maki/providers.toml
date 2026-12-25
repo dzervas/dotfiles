@@ -1,0 +1,11 @@
+[cpa]
+display_name = "CPA"
+protocol = "openai-responses"
+base_url = "https://ai.vpn.dzerv.art/v1"
+api_key_env = "CLIPROXYAPI_API_KEY"
+default_model = "cpa/gpt-6.2-sol"
+discover_models = true
+
+[llama-cpp]
+base_url = "http://127.0.0.1:1337"
+protocol = "openai"

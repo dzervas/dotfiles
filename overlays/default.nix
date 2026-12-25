@@ -30,6 +30,9 @@ final: prev: {
   cursortab-nvim = prev.callPackage ./cursortab-nvim.nix {};
   # nix-update:codex-latest --custom-dep platformSrc
   codex-latest = prev.callPackage ./codex.nix {};
+  # Local patch backs Maki's built-in memory tool with the Atuin agent KV profile.
+  # nix-update:maki
+  maki = prev.callPackage ./maki.nix {};
   # nix-update :n8n-cli --version-regex 'n8n@(2\.\d+\.\d+)'
   n8n-cli = prev.callPackage ./n8n-cli.nix {};
   # nix-update:docker-mcp
@@ -104,16 +107,16 @@ final: prev: {
   # nix-update:pi-coding-agent-latest --custom-dep modelData
   pi-coding-agent-latest = prev.pi-coding-agent.overrideAttrs (
     finalAttrs: _prevAttrs: {
-      version = "1.11.0";
+      version = "1.12.0";
 
       src = final.fetchFromGitHub {
         owner = "earendil-works";
         repo = "pi";
         tag = "v${finalAttrs.version}";
-        hash = "sha256-mpYCgSricM4sIPjjlb88CszuQAwZXpFoWERLAKnA3MI=";
+        hash = "sha256-ivbJVyL22LtbPofPM7DuOa0G54Vq6iHL6gAtwnRBVfk=";
       };
 
-      npmDepsHash = "sha256-ehyKZrAkc15DEhNZhLSx3PkvmBmXBFTxPlAeWEX9iX8=";
+      npmDepsHash = "sha256-JWqS+tRJQpaG5Jnb2+8ECpWKoDSmLWl4WOYA3ngzqqQ=";
 
       npmDeps = final.fetchNpmDeps {
         inherit (finalAttrs) src;
@@ -123,7 +126,7 @@ final: prev: {
 
       modelData = final.fetchurl {
         url = "https://registry.npmjs.org/@earendil-works/pi-ai/-/pi-ai-${finalAttrs.version}.tgz";
-        hash = "sha256-sczS9723h+2NfuclXnNUppH5oKYQit28ZjfvdRRT7gE=";
+        hash = "sha256-3qgR1nWpa3LXD3V+3Vzp/dV8MUt/qiAqxXDSZFMonAM=";
       };
 
       # Use upstream's offline build order and TypeScript compiler.

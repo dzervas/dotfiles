@@ -1,0 +1,542 @@
+diff --git a/plugins/memory/init.lua b/plugins/memory/init.lua
+index 49cf22b..d9d580e 100644
+--- a/plugins/memory/init.lua
++++ b/plugins/memory/init.lua
+@@ -1,5 +1,6 @@
+ local ToolView = require("maki.tool_view")
+ local helpers = require("memory_helpers")
++local atuin = require("memory_atuin")
+ local ListPicker = require("maki.list_picker")
+ local Toast = require("maki.toast")
+ 
+@@ -14,12 +15,19 @@ local function notify(msg)
+   Toast.show(msg, { title = "memory" })
+ end
+ 
+-local function memories_path_suffix(): string?
++local function project_root(): string?
+   local cwd = maki.uv.cwd()
+   if not cwd then
+     return nil
+   end
+-  local root = maki.fs.root(cwd, ".git") or cwd
++  return maki.fs.root(cwd, ".git") or cwd
++end
++
++local function memories_path_suffix(): string?
++  local root = project_root()
++  if not root then
++    return nil
++  end
+   return "projects/" .. helpers.project_id(root) .. "/memories"
+ end
+ 
+@@ -58,14 +66,33 @@ local function resolve_dir(): string?
+   return maki.fs.joinpath(state, suffix)
+ end
+ 
++local function sync_store()
++  local root = project_root()
++  local dir = resolve_dir()
++  if not root or not dir then
++    return
++  end
++  local ok, err = atuin.sync(dir, root)
++  if not ok then
++    maki.log.warn("memory: atuin sync failed: " .. tostring(err))
++  end
++end
++
++local synced_prompt_sessions = {}
++
+ maki.api.register_prompt_hint({
+   prompt = "system",
+   slot = "after_instructions",
+-  content = function()
++  content = function(ctx)
+     local dir = resolve_dir()
+     if not dir then
+       return nil
+     end
++    local sid = ctx and ctx.session_id or "__startup__"
++    if not synced_prompt_sessions[sid] then
++      synced_prompt_sessions[sid] = true
++      sync_store()
++    end
+     local tag_line = helpers.format_tag_line(dir, helpers.MAX_TAGS)
+     if not tag_line then
+       return nil
+@@ -272,6 +299,8 @@ maki.api.register_tool({
+       return { llm_output = "error: " .. dir_err, is_error = true }
+     end
+ 
++    sync_store()
++
+     local result, err
+     if cmd == "list" then
+       result, err = helpers.format_list(dir, input.tags, ctx)
+@@ -291,6 +320,9 @@ maki.api.register_tool({
+     if err then
+       return { llm_output = "error: " .. err, is_error = true }
+     end
++    if cmd ~= "list" and cmd ~= "read" then
++      sync_store()
++    end
+     if cmd == "list" or cmd == "read" then
+       return with_dir(result, dir)
+     end
+@@ -371,6 +403,7 @@ maki.api.register_command({
+       return
+     end
+ 
++    sync_store()
+     local view = load_view()
+     -- The only place rows are built, so the two views can never disagree about
+     -- what is on disk.
+@@ -419,11 +452,13 @@ maki.api.register_command({
+       if event.type == "choice" then
+         local path = maki.fs.joinpath(dir, event.item.label)
+         if maki.ui.open_editor(path) == 0 then
++          sync_store()
+           items = build()
+         end
+       elseif event.type == "delete" then
+         local ok, err = maki.fs.rm(maki.fs.joinpath(dir, event.item.label))
+         if ok then
++          sync_store()
+           notify("Deleted " .. event.item.label)
+           items = build()
+           if #items == 0 then
+diff --git a/plugins/memory/memory_atuin.lua b/plugins/memory/memory_atuin.lua
+new file mode 100644
+index 0000000..96cd019
+--- /dev/null
++++ b/plugins/memory/memory_atuin.lua
+@@ -0,0 +1,417 @@
++-- Atuin KV backing for the built-in memory plugin.
++--
++-- Native memory keeps a materialized file cache so the existing tool schema,
++-- tag/frontmatter handling, edit-tool workflow, and /memory editor stay
++-- unchanged. Atuin KV is the durable store and sync layer; the sync journal
++-- lets local edits made through the edit tool converge on the next sync.
++
++local helpers = require("memory_helpers")
++
++local M = {}
++
++local SYNC_STATE = "memories.sync.json"
++local SYNC_STAMP = "atuin-sync"
++local DEFAULT_FREQUENCY_MS = 5 * 60 * 1000
++local UNITS = { s = 1000, m = 60000, h = 3600000, d = 86400000 }
++
++local namespace_cache = {}
++
++local function trim(s)
++  return ((s or ""):gsub("^%s+", ""):gsub("%s+$", ""))
++end
++
++local function profile_env()
++  local home = maki.uv.os_homedir() or ""
++  local config = maki.uv.os_getenv("ATUIN_CONFIG_DIR") or maki.fs.joinpath(home, ".config", "atuin-agent")
++  local data = maki.uv.os_getenv("ATUIN_DATA_DIR") or maki.fs.joinpath(home, ".local", "share", "atuin-agent")
++  local env = {
++    ATUIN_CONFIG_DIR = config,
++    ATUIN_DATA_DIR = data,
++    ATUIN_SESSION = "agent-memory",
++  }
++  return config, data, env
++end
++
++local function run_atuin(args, timeout)
++  local _, _, env = profile_env()
++  local cmd = { "atuin" }
++  for _, arg in ipairs(args) do
++    cmd[#cmd + 1] = arg
++  end
++  local id, err = maki.fn.jobstart(cmd, { env = env, tail = 1024 })
++  if not id then
++    return nil, err or "could not start atuin"
++  end
++  local result, wait_err = maki.fn.jobwait(id, timeout or 10000)
++  if not result then
++    maki.fn.jobstop(id)
++    return nil, wait_err or "atuin timed out"
++  end
++  return result
++end
++
++local function atuin_error(result, what)
++  local msg = trim(result.stderr)
++  if msg == "" then
++    msg = trim(result.stdout)
++  end
++  if msg == "" then
++    msg = what .. " failed (exit " .. tostring(result.exit_code) .. ")"
++  end
++  return msg
++end
++
++local function atuin_list(ns)
++  local result, err = run_atuin({ "kv", "list", "-n", ns })
++  if not result then
++    return nil, err
++  end
++  if result.exit_code ~= 0 then
++    return nil, atuin_error(result, "atuin kv list")
++  end
++  local keys = {}
++  for line in (result.stdout or ""):gmatch("[^\r\n]+") do
++    keys[#keys + 1] = line
++  end
++  return keys
++end
++
++local function atuin_get(ns, key)
++  local result, err = run_atuin({ "kv", "get", "-n", ns, key })
++  if not result then
++    return nil, err
++  end
++  if result.exit_code ~= 0 then
++    return nil, atuin_error(result, "atuin kv get")
++  end
++  local encoded = (result.stdout or ""):gsub("%s+", "")
++  local ok, content = pcall(maki.base64.decode, encoded)
++  if not ok or type(content) ~= "string" then
++    return nil, "atuin kv get returned invalid base64 for " .. key
++  end
++  return content
++end
++
++local function atuin_set(ns, key, content)
++  local encoded = maki.base64.encode(content)
++  local result, err = run_atuin({ "kv", "set", "-n", ns, "-k", key, encoded })
++  if not result then
++    return nil, err
++  end
++  if result.exit_code ~= 0 then
++    return nil, atuin_error(result, "atuin kv set")
++  end
++  return true
++end
++
++local function atuin_delete(ns, key)
++  local result, err = run_atuin({ "kv", "delete", "-n", ns, key })
++  if not result then
++    return nil, err
++  end
++  if result.exit_code ~= 0 then
++    return nil, atuin_error(result, "atuin kv delete")
++  end
++  return true
++end
++
++local function remote_slug(remote, root)
++  local s = trim(remote):gsub("/+$", ""):gsub("%.git$", "")
++  local rest = s:match("^%a+://[^/]+/(.+)$") or s:match("^[^/:]+:(.+)$") or s
++  rest = rest:gsub("^/+", "")
++  if rest == "" or rest == "." then
++    rest = maki.fs.basename(root) or "root"
++  end
++  return rest
++end
++
++local function namespace(root)
++  local cached = namespace_cache[root]
++  if cached then
++    return cached
++  end
++  local remote
++  local id, err = maki.fn.jobstart({ "git", "-C", root, "remote", "get-url", "origin" }, { tail = 4 })
++  if id then
++    local result = maki.fn.jobwait(id, 3000)
++    if not result then
++      maki.fn.jobstop(id)
++    elseif result.exit_code == 0 then
++      remote = trim(result.stdout)
++    end
++  end
++  local slug = remote and remote ~= "" and remote_slug(remote, root) or (maki.fs.basename(root) or "root")
++  local ns = "maki/" .. slug
++  namespace_cache[root] = ns
++  return ns
++end
++
++local function hash_content(content)
++  return tostring(#content) .. ":" .. helpers.fnv1a_64(content)
++end
++
++local function micros()
++  return os.time() * 1000
++end
++
++local function parse_frequency(value)
++  local number, unit = tostring(value or "5m"):match("^(%d+)([smhd]?)$")
++  if not number then
++    return DEFAULT_FREQUENCY_MS
++  end
++  return tonumber(number) * (UNITS[unit] or UNITS.s)
++end
++
++local function sync_if_due()
++  local config_dir = profile_env()
++  local state = maki.env.state_dir()
++  if not state then
++    return
++  end
++  local config_text = maki.fs.read(maki.fs.joinpath(config_dir, "config.toml")) or ""
++  if config_text:match("^%s*auto_sync%s*=%s*false") then
++    return
++  end
++  local freq_text = config_text:match('^%s*sync_frequency%s*=%s*"?([^"\n]+)"?')
++  local frequency = parse_frequency(freq_text)
++  local stamp_dir = maki.fs.joinpath(state, "memory")
++  local stamp_path = maki.fs.joinpath(stamp_dir, SYNC_STAMP)
++  local last = tonumber((maki.fs.read(stamp_path) or ""):match("^%s*(%d+)")) or 0
++  if frequency > 0 and micros() - last < frequency then
++    return
++  end
++  maki.fs.mkdir(stamp_dir, { parents = true })
++  local result, err = run_atuin({ "sync" }, 10000)
++  if not result then
++    maki.log.warn("memory: atuin sync failed: " .. tostring(err))
++  elseif result.exit_code ~= 0 then
++    maki.log.warn("memory: atuin sync failed: " .. atuin_error(result, "atuin sync"))
++  end
++  -- Record the attempt so an offline/unlogged-in profile is retried at the
++  -- configured frequency rather than before every single operation.
++  maki.fs.write(stamp_path, tostring(micros()))
++end
++
++local function state_path(dir)
++  return maki.fs.joinpath(maki.fs.dirname(dir), SYNC_STATE)
++end
++
++local function read_state(path)
++  local text = maki.fs.read(path)
++  if not text then
++    return nil
++  end
++  local ok, data = pcall(maki.json.decode, text)
++  if not ok or type(data) ~= "table" or type(data.namespace) ~= "string" or type(data.notes) ~= "table" then
++    return nil
++  end
++  return data
++end
++
++local function write_state(path, ns, notes)
++  local ok, text = pcall(maki.json.encode, { namespace = ns, notes = notes })
++  if not ok or type(text) ~= "string" then
++    return nil, "could not encode memory sync state"
++  end
++  local _, mkdir_err = maki.fs.mkdir(maki.fs.dirname(path), { parents = true })
++  if mkdir_err then
++    return nil, mkdir_err
++  end
++  local _, write_err = maki.fs.atomic_write(path, text)
++  if write_err then
++    return nil, write_err
++  end
++  return true
++end
++
++local function read_local(dir)
++  local files = {}
++  local entries = maki.fs.dir(dir, { depth = 64 })
++  if not entries then
++    return files
++  end
++  for _, entry in ipairs(entries) do
++    if entry[2] == "file" then
++      local name = entry[1]
++      local content = maki.fs.read(maki.fs.joinpath(dir, name))
++      if content ~= nil then
++        files[name] = content
++      end
++    end
++  end
++  return files
++end
++
++local function write_local(dir, name, content)
++  local path, err = helpers.safe_resolve(dir, name)
++  if not path then
++    return nil, err
++  end
++  local _, mkdir_err = maki.fs.mkdir(maki.fs.dirname(path), { parents = true })
++  if mkdir_err then
++    return nil, mkdir_err
++  end
++  local ok, write_err = maki.fs.write(path, content)
++  if not ok then
++    return nil, write_err
++  end
++  return true
++end
++
++local function delete_local(dir, name)
++  local path, err = helpers.safe_resolve(dir, name)
++  if not path then
++    return nil, err
++  end
++  local _, rm_err = maki.fs.rm(path, { force = true })
++  if rm_err then
++    return nil, rm_err
++  end
++  return true
++end
++
++local function read_remote(dir, ns)
++  local keys, err = atuin_list(ns)
++  if not keys then
++    return nil, err
++  end
++  local files = {}
++  for _, key in ipairs(keys) do
++    local safe = helpers.safe_resolve(dir, key)
++    if not safe then
++      maki.log.warn("memory: ignoring unsafe Atuin memory key " .. key)
++    else
++      local content, get_err = atuin_get(ns, key)
++      if content == nil then
++        return nil, get_err
++      end
++      files[key] = content
++    end
++  end
++  return files
++end
++
++local function sorted_keys(...)
++  local seen, out = {}, {}
++  for i = 1, select("#", ...) do
++    local map = select(i, ...)
++    for key in pairs(map or {}) do
++      if not seen[key] then
++        seen[key] = true
++        out[#out + 1] = key
++      end
++    end
++  end
++  table.sort(out)
++  return out
++end
++
++local function sync_initial(dir, ns, local_files, remote_files, notes)
++  local merged = {}
++  for name, content in pairs(local_files) do
++    merged[name] = content
++  end
++  for name, content in pairs(remote_files) do
++    if merged[name] == nil then
++      merged[name] = content
++    end
++  end
++  for name, content in pairs(merged) do
++    if local_files[name] == nil then
++      local ok, err = write_local(dir, name, content)
++      if not ok then
++        return nil, err
++      end
++    end
++    if remote_files[name] ~= content then
++      local ok, err = atuin_set(ns, name, content)
++      if not ok then
++        return nil, err
++      end
++    end
++    notes[name] = hash_content(content)
++  end
++  return true
++end
++
++local function sync_delta(dir, ns, local_files, remote_files, previous, notes)
++  for _, name in ipairs(sorted_keys(local_files, remote_files, previous)) do
++    local local_content = local_files[name]
++    local remote_content = remote_files[name]
++    local synced = previous[name]
++    local local_hash = local_content ~= nil and hash_content(local_content) or nil
++    local remote_hash = remote_content ~= nil and hash_content(remote_content) or nil
++
++    if local_content ~= nil then
++      if local_hash ~= synced then
++        if remote_content ~= local_content then
++          local ok, err = atuin_set(ns, name, local_content)
++          if not ok then
++            return nil, err
++          end
++        end
++        notes[name] = local_hash
++      elseif remote_content == nil then
++        local ok, err = delete_local(dir, name)
++        if not ok then
++          return nil, err
++        end
++      elseif remote_hash ~= synced then
++        local ok, err = write_local(dir, name, remote_content)
++        if not ok then
++          return nil, err
++        end
++        notes[name] = remote_hash
++      else
++        notes[name] = local_hash
++      end
++    elseif remote_content ~= nil then
++      if synced ~= nil and remote_hash == synced then
++        local ok, err = atuin_delete(ns, name)
++        if not ok then
++          return nil, err
++        end
++      else
++        local ok, err = write_local(dir, name, remote_content)
++        if not ok then
++          return nil, err
++        end
++        notes[name] = remote_hash
++      end
++    end
++  end
++  return true
++end
++
++function M.sync(dir, root)
++  if not dir or not root then
++    return nil, "cannot resolve memory directory"
++  end
++  local _, mkdir_err = maki.fs.mkdir(dir, { parents = true })
++  if mkdir_err then
++    return nil, mkdir_err
++  end
++  local ns = namespace(root)
++  sync_if_due()
++  local local_files = read_local(dir)
++  local remote_files, remote_err = read_remote(dir, ns)
++  if not remote_files then
++    return nil, remote_err
++  end
++  local spath = state_path(dir)
++  local state = read_state(spath)
++  local previous = state and state.namespace == ns and state.notes or nil
++  local notes = {}
++  local ok, err
++  if previous == nil then
++    ok, err = sync_initial(dir, ns, local_files, remote_files, notes)
++  else
++    ok, err = sync_delta(dir, ns, local_files, remote_files, previous, notes)
++  end
++  if not ok then
++    return nil, err
++  end
++  return write_state(spath, ns, notes)
++end
++
++return M
+diff --git a/plugins/memory/plugin.toml b/plugins/memory/plugin.toml
+index 44a583d..437b149 100644
+--- a/plugins/memory/plugin.toml
++++ b/plugins/memory/plugin.toml
+@@ -1,3 +1,5 @@
+ [permissions]
+ fs_read = true
+ fs_write = true
++run = true
++env = true

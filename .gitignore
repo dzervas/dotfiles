@@ -27,6 +27,9 @@
 !desktop/home/components/*.css
 !hardware
 !hardware/components
+!maki
+!maki/*.lua
+!maki/*.toml
 !hardware/migrate-btrfs-raid.md
 !home
 !home/easyeffects
@@ -55,6 +58,8 @@
 !overlays/opencode-desktop/*.patch
 !overlays/nixpak
 !overlays/nixpak/*.patch
+!overlays/maki
+!overlays/maki/*.patch
 !opencode
 !opencode/plugins
 !opencode/plugins/*

@@ -1,0 +1,9 @@
+[mcp.vresto]
+url = "https://mcp.vpn.dzerv.art/vresto"
+
+[mcp.context7]
+url = "https://mcp.context7.com/mcp/oauth"
+
+[mcp.mcp-gateway]
+url = "http://127.0.0.1:8811/mcp"
+headers = { Authorization = "${MCP_GATEWAY_AUTHORIZATION}" }

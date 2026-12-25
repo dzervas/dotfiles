@@ -3,6 +3,7 @@
     ./1password.nix
     ./ai.nix
     ./pi-mcp-gateway.nix
+    ./maki.nix
     ./atuin.nix
     ./brave.nix
     ./dev.nix
