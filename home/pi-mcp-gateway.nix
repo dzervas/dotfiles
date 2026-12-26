@@ -30,6 +30,7 @@
       title = "Context7";
       description = "Up-to-date, version-specific library documentation and code examples";
       pi = true;
+      exposure = "direct";
       # Pi does not enforce RFC 9728 §3.3, so Context7's OAuth works here even
       # though the gateway rejects it. Sign in once: pi mcp login context7
       url = "https://mcp.context7.com/mcp/oauth";

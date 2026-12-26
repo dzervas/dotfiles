@@ -7,5 +7,7 @@ default_model = "cpa/gpt-6.2-sol"
 discover_models = true
 
 [llama-cpp]
-base_url = "http://127.0.0.1:1337"
+base_url = "https://llm0.dzerv.art"
 protocol = "openai"
+api_key_env = "LLM0_API_KEY"
+discover_models = true
