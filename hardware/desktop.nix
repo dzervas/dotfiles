@@ -12,7 +12,7 @@ in {
     ./components/boot.nix
     ./components/pch-fan.nix
     # ./components/libvirt.nix
-    ./components/peripherals.nix
+    # ./components/peripherals.nix
     ./components/restic.nix
     ./components/secure-boot.nix
     # ./components/virtualbox.nix

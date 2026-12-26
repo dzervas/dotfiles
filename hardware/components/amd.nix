@@ -25,7 +25,7 @@
       rocmPackages.clr.icd
       rocmPackages.rocblas
       rocmPackages.rpp
-      nvtopPackages.amd
+      nvtop
     ];
   };
 

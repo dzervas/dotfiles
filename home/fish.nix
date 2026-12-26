@@ -27,8 +27,6 @@
       complete -c watchf -s e -l exit-error -d "Exit if the command returns a non-zero exit code"
       complete -c watchf -f -a "(__fish_complete_subcommand)"
 
-      # ${pkgs.devenv}/bin/devenv hook fish | source
-
       test -f ~/.config/op/plugins.sh && source ~/.config/op/plugins.sh
 
       if not set -q __FISH_KEYRING_INITIALIZED

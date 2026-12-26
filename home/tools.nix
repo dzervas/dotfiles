@@ -2,7 +2,7 @@
   home.packages = with pkgs; [
     aircrack-ng
     android-tools
-    binwalk sleuthkit
+    # binwalk sleuthkit
     dirb
     frida-tools
     # filezilla

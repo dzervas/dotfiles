@@ -90,7 +90,7 @@
     kubectx
     kubescape
     (wrapHelm kubernetes-helm { plugins = with pkgs.kubernetes-helmPlugins; [ helm-git ]; })
-    oci-cli
+    # oci-cli
     terraform
     k2tf
     tfautomv
