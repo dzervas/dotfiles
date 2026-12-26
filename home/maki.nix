@@ -16,7 +16,7 @@
         tmpfs = [ "/tmp" ];
 
         bind = {
-          # $MAS_* come from the mas wrapper below
+          # $MAS_* come from the makis wrapper below
           rw = [
             [
               "$MAS_HOME"
@@ -89,10 +89,26 @@
     };
   };
 
+  # Maki's mcp.toml expands an env var; Pi reads this file with !cat instead.
+  mcpGatewayAuthorization = ''
+    if [[ -r "$HOME/.cache/pi-mcp-gateway/authorization" ]]; then
+      MCP_GATEWAY_AUTHORIZATION="$(${pkgs.coreutils}/bin/cat "$HOME/.cache/pi-mcp-gateway/authorization")"
+      export MCP_GATEWAY_AUTHORIZATION
+    fi
+  '';
+
+  maki = pkgs.writeShellApplication {
+    name = "maki";
+    text = ''
+      ${mcpGatewayAuthorization}
+      exec ${lib.getExe pkgs.maki} "$@"
+    '';
+  };
+
   # Computes what NixPak can't: one persistent home per project, directories the
   # bind mounts need, and the secrets to drop.
-  mas = pkgs.writeShellApplication {
-    name = "mas";
+  makis = pkgs.writeShellApplication {
+    name = "makis";
     text = ''
       project_dir="$PWD"
       MAS_PROJECT="$project_dir"
@@ -130,11 +146,7 @@
       # its long-running parent
       ${pkgs.coreutils}/bin/cp -f /etc/resolv.conf /etc/passwd /etc/group "$MAS_ETC/"
 
-      # Maki's mcp.toml expands an env var; Pi reads this file with !cat instead.
-      if [[ -r "$HOME/.cache/pi-mcp-gateway/authorization" ]]; then
-        MCP_GATEWAY_AUTHORIZATION="$(${pkgs.coreutils}/bin/cat "$HOME/.cache/pi-mcp-gateway/authorization")"
-        export MCP_GATEWAY_AUTHORIZATION
-      fi
+      ${mcpGatewayAuthorization}
 
       unset ${
         lib.concatStringsSep " " [
@@ -169,7 +181,10 @@
 
 in {
   home = {
-    packages = [ mas ];
+    packages = [
+      maki
+      makis
+    ];
     file = {
       ".config/maki/init.lua".source =
         config.lib.file.mkOutOfStoreSymlink "${config.home.homeDirectory}/Lab/dotfiles/maki/init.lua";
