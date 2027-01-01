@@ -39,6 +39,11 @@
 
       nix-serve-ng
       rust-script
+
+      tcpdump
+      tshark
+      stun
+      stuntman
     ];
 
     # Docker's Nix wrapper searches the directories in this variable for CLI plugins.
